@@ -205,10 +205,10 @@ public static class StackedWorkoutsCalculator
 
 	public static ICollection<Metric> CombineMetricsData(ICollection<P2GWorkout> workoutsToStack)
 	{
-		var stackedMetricData = new List<Metric>();
+		var stackedMetricDict = new Dictionary<string, Metric>();
 
 		if (workoutsToStack is null || workoutsToStack.Count <= 0)
-			return stackedMetricData;
+			return stackedMetricDict.Values;
 
 		foreach (var workout in workoutsToStack)
 		{
@@ -218,9 +218,7 @@ public static class StackedWorkoutsCalculator
 
 			foreach (var metric in workout.WorkoutSamples.Metrics)
 			{
-				var aggregateSlug = stackedMetricData.FirstOrDefault(s => s.Slug == metric.Slug);
-
-				if (aggregateSlug is null)
+				if (!stackedMetricDict.TryGetValue(metric.Slug, out var aggregateSlug))
 				{
 					aggregateSlug = new Metric()
 					{
@@ -232,7 +230,7 @@ public static class StackedWorkoutsCalculator
 						Zones = metric.Zones ?? new List<Zone>(),
 						Missing_Data_Duration = 0,
 					};
-					stackedMetricData.Add(aggregateSlug);
+					stackedMetricDict.Add(metric.Slug, aggregateSlug);
 				}
 
 				aggregateSlug.Values = aggregateSlug.Values.Concat(metric.Values).ToArray();
@@ -242,13 +240,13 @@ public static class StackedWorkoutsCalculator
 				// zones
 				if (metric.Zones is object)
 				{
+					var zoneDict = aggregateSlug.Zones.ToDictionary(z => z.Slug);
 					foreach (var zone in metric.Zones)
 					{
-						var aggregateZoneSlug = aggregateSlug.Zones.FirstOrDefault(z => z.Slug == zone.Slug);
-
-						if (aggregateZoneSlug is null)
+						if (!zoneDict.TryGetValue(zone.Slug, out var aggregateZoneSlug))
 						{
 							aggregateSlug.Zones.Add(zone);
+							zoneDict.Add(zone.Slug, zone);
 							continue;
 						}
 
@@ -262,12 +260,12 @@ public static class StackedWorkoutsCalculator
 			}
 		}
 
-		foreach (var stackedMetric in stackedMetricData)
+		foreach (var stackedMetric in stackedMetricDict.Values)
 		{
 			stackedMetric.Average_Value = stackedMetric.Values.Average();
 		}
 
-		return stackedMetricData;
+		return stackedMetricDict.Values;
 	}
 
 	public static MovementTrackerData CombineMovementTrackerData(ICollection<P2GWorkout> workoutsToStack)
@@ -392,10 +390,10 @@ public static class StackedWorkoutsCalculator
 
 	public static ICollection<Summary> CombineSummaries(ICollection<P2GWorkout> workoutsToStack)
 	{
-		var stackedSummaries = new List<Summary>();
+		var stackedSummaryDict = new Dictionary<string, Summary>();
 
 		if (workoutsToStack is null || workoutsToStack.Count <= 0)
-			return stackedSummaries;
+			return stackedSummaryDict.Values;
 
 		foreach (var workout in workoutsToStack)
 		{
@@ -405,9 +403,7 @@ public static class StackedWorkoutsCalculator
 
 			foreach (var summary in workout.WorkoutSamples.Summaries)
 			{
-				var aggregateSlug = stackedSummaries.FirstOrDefault(s => s.Slug == summary.Slug);
-
-				if (aggregateSlug is null)
+				if (!stackedSummaryDict.TryGetValue(summary.Slug, out var aggregateSlug))
 				{
 					aggregateSlug = new Summary()
 					{
@@ -416,14 +412,14 @@ public static class StackedWorkoutsCalculator
 						Display_Unit = summary.Display_Unit,
 						Value = 0.0
 					};
-					stackedSummaries.Add(aggregateSlug);
+					stackedSummaryDict.Add(summary.Slug, aggregateSlug);
 				}
 
 				aggregateSlug.Value = aggregateSlug.Value + summary.Value;
 			}
 		}
 
-		return stackedSummaries;
+		return stackedSummaryDict.Values;
 	}
 
 	public static TargetPerformanceMetrics CombineTargetPerformanceMetrics(ICollection<P2GWorkout> workoutsToStack)
@@ -436,7 +432,7 @@ public static class StackedWorkoutsCalculator
 		stackedTargetPerformanceMetrics.Cadence_Time_In_Range = workoutsToStack.Sum(w => w.WorkoutSamples?.Target_Performance_Metrics?.Cadence_Time_In_Range ?? 0);
 		stackedTargetPerformanceMetrics.Resistance_Time_In_Range = workoutsToStack.Sum(w => w.WorkoutSamples?.Target_Performance_Metrics?.Resistance_Time_In_Range ?? 0);
 
-		var stackedTargetGraphMetrics = new List<TargetGraphMetrics>();
+		var stackedTargetGraphMetricsDict = new Dictionary<string, TargetGraphMetrics>();
 
 		foreach (var workout in workoutsToStack)
 		{
@@ -445,9 +441,7 @@ public static class StackedWorkoutsCalculator
 
 			foreach (var graphMetric in workout.WorkoutSamples.Target_Performance_Metrics.Target_Graph_Metrics)
 			{
-				var aggregateSlug = stackedTargetGraphMetrics.FirstOrDefault(s => s.Type == graphMetric.Type);
-
-				if (aggregateSlug is null)
+				if (!stackedTargetGraphMetricsDict.TryGetValue(graphMetric.Type, out var aggregateSlug))
 				{
 					aggregateSlug = new TargetGraphMetrics()
 					{
@@ -463,7 +457,7 @@ public static class StackedWorkoutsCalculator
 						}
 					};
 
-					stackedTargetGraphMetrics.Add(aggregateSlug);
+					stackedTargetGraphMetricsDict.Add(graphMetric.Type, aggregateSlug);
 				}
 
 				aggregateSlug.Graph_Data.Upper = aggregateSlug.Graph_Data.Upper.Union(graphMetric.Graph_Data?.Upper ?? new int[0]).ToArray();
@@ -472,7 +466,7 @@ public static class StackedWorkoutsCalculator
 			}
 		}
 
-		stackedTargetPerformanceMetrics.Target_Graph_Metrics = stackedTargetGraphMetrics;
+		stackedTargetPerformanceMetrics.Target_Graph_Metrics = stackedTargetGraphMetricsDict.Values.ToList();
 		return stackedTargetPerformanceMetrics;
 	}
 
